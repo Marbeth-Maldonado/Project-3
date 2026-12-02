@@ -1,4 +1,3 @@
-
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -11,30 +10,31 @@ import org.json.JSONArray;
 
 public class TriviaBot {
 
-    // Searches the Life Series Wiki and returns the page titles
+    // Searches the Life Series Wiki and returns the result titles
     public static String[] searchLifeSeries(String searchTerm)
             throws IOException, InterruptedException {
 
         HttpClient client = HttpClient.newHttpClient();
 
-        String search = searchTerm.replace(" ", "%20");
+        String encodedSearch = searchTerm.replace(" ", "%20");
 
         String url = "https://the-life-series.fandom.com/api.php?action=query&list=search&srsearch="
-                + search + "&format=json";
+                + encodedSearch + "&format=json";
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
+                .GET()
                 .build();
 
-        HttpResponse<String> response = client.send(
-                request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = client.send(request,
+                HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() == 200) {
 
-            JSONObject data = new JSONObject(response.body());
+            JSONObject json = new JSONObject(response.body());
 
-            JSONObject query = data.getJSONObject("query");
-            JSONArray results = query.getJSONArray("search");
+            JSONArray results = json.getJSONObject("query")
+                    .getJSONArray("search");
 
             int resultCount = results.length();
 
@@ -45,8 +45,8 @@ public class TriviaBot {
             String[] titles = new String[resultCount];
 
             for (int i = 0; i < resultCount; i++) {
-                JSONObject page = results.getJSONObject(i);
-                titles[i] = page.getString("title");
+                JSONObject result = results.getJSONObject(i);
+                titles[i] = result.getString("title");
             }
 
             return titles;
@@ -57,191 +57,181 @@ public class TriviaBot {
         }
     }
 
-    // Prints the titles returned by the Wiki API
+    // Prints the Wiki search results
     public static void printSearchResults(String[] titles) {
 
-        System.out.println();
-        System.out.println("Wiki search results:");
+        System.out.println("\nWiki Search Results:");
 
         if (titles.length == 0) {
             System.out.println("No results found.");
         } else {
             for (int i = 0; i < titles.length; i++) {
-                System.out.println(titles[i]);
+                System.out.println((i + 1) + ". " + titles[i]);
             }
         }
     }
 
-    // Chooses a random question that hasn't been asked yet
-    public static int chooseQuestion(boolean[] asked,
-            int[] difficulties, int difficulty, Random random) {
+    // Chooses a question based on the current difficulty
+    public static int chooseQuestion(boolean[] asked, int[] difficulties,
+            int difficulty, Random random) {
 
-        int[] availableQuestions = new int[asked.length];
+        int[] possibleQuestions = new int[asked.length];
         int possibleCount = 0;
 
-        // Finds questions that match the current difficulty
         for (int i = 0; i < asked.length; i++) {
-            if (asked[i] == false && difficulties[i] == difficulty) {
-                availableQuestions[possibleCount] = i;
+
+            if (!asked[i] && difficulties[i] == difficulty) {
+                possibleQuestions[possibleCount] = i;
                 possibleCount++;
             }
         }
 
-        // If there are no questions at this difficulty,
-        // choose from any questions that haven't been asked
         if (possibleCount == 0) {
+
             for (int i = 0; i < asked.length; i++) {
-                if (asked[i] == false) {
-                    availableQuestions[possibleCount] = i;
+
+                if (!asked[i]) {
+                    possibleQuestions[possibleCount] = i;
                     possibleCount++;
                 }
             }
         }
 
-        int randomIndex = random.nextInt(possibleCount);
+        int randomChoice = random.nextInt(possibleCount);
 
-        return availableQuestions[randomIndex];
+        return possibleQuestions[randomChoice];
     }
 
-    // Checks if the player's answer is correct
+    // Checks whether the player's answer is correct
     public static boolean checkAnswer(int playerAnswer, int correctAnswer) {
 
         return playerAnswer == correctAnswer + 1;
     }
 
-    // Prints the wrong answer message and the bot's sass
+    // Prints a different message when the player gets an answer wrong
     public static void printWrongAnswer(int wrongCount, String correctAnswer) {
 
-        System.out.println("Incorrect! The correct answer is: " + correctAnswer);
+        System.out.println("\nWrong answer!");
+        System.out.println("The correct answer was: " + correctAnswer);
 
         if (wrongCount == 1) {
-            System.out.println("Not quite. Maybe pay attention?");
+            System.out.println("Come on, you can do better than that.");
         } else if (wrongCount == 2) {
-            System.out.println("Again? This is becoming concerning.");
+            System.out.println("Are you even paying attention?");
         } else if (wrongCount == 3) {
-            System.out.println("Are you guessing at this point?");
-        } else if (wrongCount == 4) {
-            System.out.println("I think the wiki knows more than you.");
+            System.out.println("This is getting embarrassing.");
         } else {
-            System.out.println("At this point, even Jimmy is judging you.");
+            System.out.println("I'm starting to think you don't watch the Life Series.");
         }
     }
 
-    // Asks a multiple-choice question using the Wiki API results
+    // Asks a bonus question using information from the Wiki API
     public static int askWikiQuestion(Scanner in, String[] titles) {
+    
+    String[] choices = new String[4];
 
-        System.out.println();
-        System.out.println("BONUS WIKI QUESTION!");
-        System.out.println("Which title was the first result from your Wiki search?");
+    choices[0] = titles[1];
+    choices[1] = titles[0];
 
-        String[] choices = new String[4];
-
-        choices[0] = titles[0];
-        choices[1] = titles[1];
-
-        if (titles.length >= 3) {
-            choices[2] = titles[2];
-        } else {
-            choices[2] = "No third result was returned";
-        }
-
-        choices[3] = "None of these";
-
-        for (int i = 0; i < choices.length; i++) {
-            System.out.println((i + 1) + ". " + choices[i]);
-        }
-
-        System.out.print("Your answer (1-4): ");
-        int answer = Integer.parseInt(in.nextLine());
-
-        if (checkAnswer(answer, 0)) {
-            System.out.println("Correct! At least you were paying attention.");
-            return 1;
-        } else {
-            System.out.println("Incorrect! The first result was " + titles[0] + ".");
-            return 0;
-        }
+    if (titles.length >= 3) {
+        choices[2] = titles[2];
+    } else {
+        choices[2] = "No third result was returned";
     }
 
-    // Displays the final score
+    choices[3] = "None of these";
+
+    System.out.println("\nBONUS QUESTION!");
+    System.out.println("Which title was the first result from your Wiki search?");
+
+    for (int i = 0; i < choices.length; i++) {
+        System.out.println((i + 1) + ". " + choices[i]);
+    }
+
+    System.out.print("Your answer (1-4): ");
+    int answer = Integer.parseInt(in.nextLine());
+
+    if (answer == 2) {
+        System.out.println("Correct! At least you remembered something.");
+        return 1;
+    } else {
+        System.out.println("Wrong! The answer was " + choices[1] + ".");
+        return 0;
+    }
+}
+
+    // Displays the player's final score
     public static void printFinalScore(int score, int totalQuestions) {
 
-        System.out.println();
-        System.out.println("Trivia is over!");
-        System.out.println("Your final score is " + score + "/"
-                + totalQuestions + ".");
+        System.out.println("\n========== QUIZ FINISHED ==========");
+        System.out.println("Your final score: " + score + "/" + totalQuestions);
 
-        if (score == totalQuestions) {
-            System.out.println("Perfect score! You really know your Life Series!");
-        } else if (score >= 15) {
-            System.out.println("Not bad! You know your stuff.");
+        if (score >= 15) {
+            System.out.println("Impressive! You actually know your Life Series lore.");
         } else if (score >= 10) {
-            System.out.println("You have some studying to do.");
+            System.out.println("Not bad! You know a decent amount.");
         } else {
-            System.out.println("Maybe you should rewatch the Life Series.");
+            System.out.println("Maybe you should rewatch the seasons.");
         }
     }
 
-    // Runs the Trivia Bot
+    // Runs the trivia game
     public static void playTrivia(Scanner in, String[] wikiTitles) {
 
         String[] questions = {
             "Who created the Life Series?",
-            "What is the name of the first season of the Life Series?",
-            "Who won the first season of the Life Series?",
-            "Which player is known for the Canary Curse?",
-            "How many lives did players start with in 3rd Life?",
-            "What color are players when they have only 1 life left?",
             "Which season introduced the Boogeyman?",
-            "How many lives could players receive randomly in Last Life?",
-            "What special connection did players have in Double Life?",
-            "Who won Double Life?",
-            "How much time did players start with in Limited Life?",
-            "Who won Limited Life?",
-            "What did players have to complete in Secret Life?",
-            "Who won Secret Life?",
-            "What special mechanic changed the gameplay in Wild Life?",
-            "Who won Wild Life?",
-            "Who won Past Life?",
-            "What special mechanic was introduced in Past Life?",
-            "How many lives did players start with in Final Life?",
-            "What is the name of the place players visit after they die in Final Life?"
+            "Who was known as the Red King in 3rd Life?",
+            "Who was the first player eliminated in 3rd Life?",
+            "How many lives did players start with in 3rd Life?",
+            "What color name did players receive when they reached their final life?",
+            "Which season introduced the ability to trade lives?",
+            "How many players were in each Double Life soulmate pair?",
+            "What was the linked-player mechanic in Double Life called?",
+            "Who was Jimmy's partner in the Flower Husbands duo?",
+            "When did players need to complete their Secret Life tasks?",
+            "Who won Last Life?",
+            "What were the special challenges in Secret Life called?",
+            "Who was one of the members of the Desert Duo?",
+            "What were the changing game modifiers in Wild Life called?",
+            "Who was Jimmy's partner in the Ranchers duo?",
+            "Who won 3rd Life?",
+            "What was the name of the mysterious group watching the players?",
+            "How many hours did players start with in Limited Life?",
+            "What was the mysterious afterlife area called?"
         };
 
-        // Multiple-choice options for each question
         String[][] choices = {
-            {"Grian", "Mumbo", "Scott", "Martyn"},
-            {"3rd Life", "Last Life", "Double Life", "Limited Life"},
-            {"Grian", "Scar", "Pearl", "Martyn"},
-            {"Jimmy", "Grian", "Joel", "Scott"},
-            {"3", "2", "4", "6"},
-            {"Red", "Yellow", "Green", "Blue"},
-            {"Last Life", "3rd Life", "Double Life", "Secret Life"},
-            {"2 to 6", "3 to 5", "1 to 5", "3 to 6"},
-            {"Soulmates", "Rivals", "Teams", "Secret Keepers"},
-            {"Pearl", "Scott", "Martyn", "Cleo"},
-            {"24 hours", "12 hours", "48 hours", "3 hours"},
+            {"Mumbo", "Grian", "Scott", "Martyn"},
+            {"Double Life", "3rd Life", "Last Life", "Limited Life"},
+            {"Grian", "Scar", "Ren", "Martyn"},
+            {"Grian", "Joel", "Scott", "Solidarity"},
+            {"2", "4", "3", "6"},
+            {"Yellow", "Green", "Red", "Blue"},
+            {"3rd Life", "Double Life", "Last Life", "Secret Life"},
+            {"3 to 5", "2", "1 to 5", "3 to 6"},
+            {"Rivals", "Teams", "Soulmates", "Secret Keepers"},
+            {"Pearl", "Martyn", "Scott", "Cleo"},
+            {"At the end of the session", "After 24 hours", "At the start of the next season", "Whenever they wanted"},
             {"Martyn", "Scott", "Impulse", "Cleo"},
-            {"Secret tasks", "Boogeyman tasks", "Wildcards", "Soulmate quests"},
-            {"Scar", "Grian", "Pearl", "Martyn"},
-            {"Wildcards", "Boogeyman", "Soulmates", "Secret tasks"},
-            {"Joel", "Grian", "Scar", "Martyn"},
-            {"Martyn", "Scott", "Pearl", "Cleo"},
-            {"Secret Society", "Soulmates", "Wildcards", "Boogeyman"},
-            {"6", "3", "4", "5"},
-            {"In-Between", "Nether", "End", "The Watchers' Realm"}
+            {"Boogeyman tasks", "Wildcards", "Secret tasks", "Soulmate quests"},
+            {"Grian", "Pearl", "Scar", "Martyn"},
+            {"Boogeyman", "Soulmates", "Wildcards", "Secret tasks"},
+            {"Joel", "Grian", "Tango", "Martyn"},
+            {"Martyn", "Scott", "Pearl", "Grian"},
+            {"Secret Society", "Soulmates", "Watchers", "Boogeyman"},
+            {"6", "12", "24", "48"},
+            {"Nether", "In-Between", "End", "The Watchers' Realm"}
         };
 
-        // Stores the correct answer for each question
-        // The first choice is 0, the second is 1, and so on
+        // The number represents the correct answer's position in the choices array
         int[] correctAnswers = {
-            0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0
+            1, 2, 2, 3, 2,
+            2, 2, 1, 2, 2,
+            0, 1, 2, 0, 2,
+            2, 3, 2, 2, 1
         };
 
-        // 1 = easy, 2 = medium, 3 = hard
         int[] difficulties = {
             1, 1, 2, 1, 1,
             2, 1, 2, 2, 1,
@@ -257,37 +247,36 @@ public class TriviaBot {
 
         Random random = new Random();
 
-        System.out.println();
-        System.out.println("Welcome to the Life Series Trivia Bot!");
-        System.out.println("You will be asked 20 questions about the Life Series.");
-        System.out.println("Let's see how much you actually know!");
-        System.out.println();
+        System.out.println("\nWelcome to Life Series Trivia!");
+        System.out.println("You will answer 20 questions.");
+        System.out.println("Correct answers make the questions harder.");
+        System.out.println("Wrong answers make the questions easier.");
+        System.out.println("Good luck! You're probably going to need it.\n");
 
         for (int round = 0; round < questions.length; round++) {
 
-            int questionIndex = chooseQuestion(
-                    asked, difficulties, difficulty, random);
+            int questionNumber = chooseQuestion(asked, difficulties,
+                    difficulty, random);
 
-            asked[questionIndex] = true;
+            asked[questionNumber] = true;
 
-            System.out.println("Question " + (round + 1) + ":");
-            System.out.println(questions[questionIndex]);
+            System.out.println("\nQuestion " + (round + 1) + ":");
+            System.out.println(questions[questionNumber]);
 
-            // Displays the four answer choices
-            for (int i = 0; i < choices[questionIndex].length; i++) {
-                System.out.println((i + 1) + ". " + choices[questionIndex][i]);
+            for (int i = 0; i < choices[questionNumber].length; i++) {
+                System.out.println((i + 1) + ". "
+                        + choices[questionNumber][i]);
             }
 
             System.out.print("Your answer (1-4): ");
-            int answer = Integer.parseInt(in.nextLine());
+            int playerAnswer = Integer.parseInt(in.nextLine());
 
-            // Checks if the answer is correct
-            if (checkAnswer(answer, correctAnswers[questionIndex])) {
+            if (checkAnswer(playerAnswer,
+                    correctAnswers[questionNumber])) {
 
-                System.out.println("Correct! Don't get too confident.");
+                System.out.println("Correct!");
                 score++;
 
-                // Makes the next question harder
                 if (difficulty < 3) {
                     difficulty++;
                 }
@@ -297,19 +286,16 @@ public class TriviaBot {
                 wrongCount++;
 
                 printWrongAnswer(wrongCount,
-                        choices[questionIndex][correctAnswers[questionIndex]]);
+                        choices[questionNumber][correctAnswers[questionNumber]]);
 
-                // Makes the next question easier
                 if (difficulty > 1) {
                     difficulty--;
                 }
             }
 
-            System.out.println("Score: " + score + "/" + (round + 1));
-            System.out.println();
+            System.out.println("Current score: " + score);
         }
 
-        // Adds a bonus question if the Wiki returned enough results
         int totalQuestions = questions.length;
 
         if (wikiTitles.length >= 2) {
@@ -320,20 +306,36 @@ public class TriviaBot {
         printFinalScore(score, totalQuestions);
     }
 
-    // Main method to run the Trivia Bot
+    // Starts the program
     public static void main(String[] args)
             throws IOException, InterruptedException {
 
         Scanner in = new Scanner(System.in);
 
-        System.out.println("What Life Series topic would you like to search for?");
+        System.out.println("=================================");
+        System.out.println("       LIFE SERIES TRIVIA BOT");
+        System.out.println("=================================");
+
+        System.out.println("\nType 'Life Series' or 'Minecraft' to start:");
+
         String topic = in.nextLine();
 
-        String[] wikiTitles = searchLifeSeries(topic);
+        if (topic.equalsIgnoreCase("Life Series")
+                || topic.equalsIgnoreCase("Minecraft")) {
 
-        playTrivia(in, wikiTitles);
+            System.out.println("\nStarting your quiz...");
 
-        printSearchResults(wikiTitles);
+            String[] wikiTitles = searchLifeSeries("Life Series");
+
+            playTrivia(in, wikiTitles);
+
+            printSearchResults(wikiTitles);
+
+        } else {
+
+            System.out.println("\nI don't recognize that phrase.");
+            System.out.println("Please restart and type 'Life Series' or 'Minecraft'.");
+        }
 
         in.close();
     }
